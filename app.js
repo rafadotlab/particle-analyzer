@@ -2,7 +2,7 @@
 // like the notebook. Nothing is uploaded anywhere: the image is read and analyzed on the visitor's computer.
 
 // Version of the tool's files: keep it equal to the ?v= in index.html (see the note there).
-const VERSION = "6";
+const VERSION = "7";
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $("status");
@@ -48,6 +48,7 @@ async function init() {
     if (!analysis.run_step) throw new Error("old version of analysis.py: reload the page");
     window.pyodide = pyodide;
     $("file").disabled = false;
+    $("load-example").disabled = false;
     setStatus("Ready. Choose an image to start.", "ok");
   } catch (err) {
     console.error(err);
@@ -117,24 +118,23 @@ stepBoxes.forEach((box, i) => box.querySelector(".apply").addEventListener("clic
 $("run-all").addEventListener("click", () => runFrom(0, true));
 
 // ---------- 1. Image ----------
-$("file").addEventListener("change", async () => {
-  const file = $("file").files[0];
-  if (!file) return;
-  imageName = file.name.replace(/\.[^.]+$/, "");
+// Reads the image bytes in Python, shows the image and resets the steps. Returns true if it worked.
+async function loadImage(bytes, name) {
+  imageName = name.replace(/\.[^.]+$/, "");
   setStatus("Reading the image...");
   await nextFrame();
   try {
-    const out = toJs(analysis.load_image(new Uint8Array(await file.arrayBuffer())));
+    const out = toJs(analysis.load_image(bytes));
     const crop = stepBoxes[0];
-    const set = (name, value, max) => {
-      crop.querySelector(`[name=${name}]`).value = value;
-      crop.querySelector(`[name=${name}]`).max = max;
+    const set = (field, value, max) => {
+      crop.querySelector(`[name=${field}]`).value = value;
+      crop.querySelector(`[name=${field}]`).max = max;
     };
     set("top", 0, out.height - 1);
     set("bottom", out.height, out.height);
     set("left", 0, out.width - 1);
     set("right", out.width, out.width);
-    $("image-info").textContent = `${file.name}: ${out.width} x ${out.height} px` + (out.note ? ` (${out.note})` : "");
+    $("image-info").textContent = `${name}: ${out.width} x ${out.height} px` + (out.note ? ` (${out.note})` : "");
     drawImage($("box-image").querySelector("canvas"), out);
     $("box-image").querySelector(".output").hidden = false;
     done.clear();
@@ -148,6 +148,51 @@ $("file").addEventListener("change", async () => {
     setStatus("Could not read this image: " + shortError(err), "error");
   }
   updateBoxes();
+  return imageLoaded;
+}
+
+$("file").addEventListener("change", async () => {
+  const file = $("file").files[0];
+  if (file) await loadImage(new Uint8Array(await file.arrayBuffer()), file.name);
+});
+
+// Example: an SEM image of gold nanoparticles on ITO at X15,000 and the parameters of each box that work
+// well for it (the notebook's values; scale from the 1 µm scale bar, 160 px long).
+const EXAMPLE = {
+  file: "examples/ito37f_007_e.tif",
+  params: {
+    crop: { top: 200, bottom: 800, left: 200, right: 800 },
+    filter: { use_filter: true, filter_radius: 1 },
+    threshold: { threshold_min: 145, threshold_max: 255 },
+    split: { split: true, split_sigma: 3.5 },
+    particles: { px_per_um: 160 },
+    area: { min_area_um2: 0.0001 },
+    histogram: { hist_param: "equivalent_diameter_um", bins: 20 },
+  },
+};
+
+$("load-example").addEventListener("click", async () => {
+  setStatus("Downloading the example image...");
+  try {
+    const response = await fetch(`${EXAMPLE.file}?v=${VERSION}`);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (!(await loadImage(bytes, EXAMPLE.file.split("/").pop()))) return;
+  } catch (err) {
+    console.error(err);
+    setStatus("Could not download the example image: " + shortError(err), "error");
+    return;
+  }
+  $("file").value = "";
+  for (const box of stepBoxes) {
+    for (const [field, value] of Object.entries(EXAMPLE.params[box.dataset.step] || {})) {
+      const el = box.querySelector(`[name=${field}]`);
+      if (el.type === "checkbox") el.checked = value;
+      else el.value = value;
+      el.dispatchEvent(new Event("input"));   // e.g. selects the matching magnification
+    }
+  }
+  setStatus("Example loaded, with its parameters in every box. Apply the steps one by one, or click Apply all steps.", "ok");
 });
 
 // ---------- 6. Scale presets ----------

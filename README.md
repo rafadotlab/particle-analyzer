@@ -16,6 +16,7 @@ This project is listed on the Projects page of rafa.lab: https://rafadotlab.gith
 analysis.py                        the analysis: one function per step (the core)
 notebook/particle_analyzer.ipynb   the analysis applied step by step, showing each image
 index.html, app.js, style.css      the web page, which runs analysis.py in the browser
+examples/ito37f_007_e.tif          example SEM image (Au on ITO, X15,000) for the web page's "Load example"
 ```
 
 When you change `app.js`, `style.css` or `analysis.py`, raise the version number in `index.html` (`?v=`) and in

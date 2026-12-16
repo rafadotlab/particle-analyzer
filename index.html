@@ -8,7 +8,7 @@
        ?v= is the version of the tool's files: change it here AND in VERSION in app.js on every update,
        so a browser never mixes a cached old file with a new one. -->
   <link rel="stylesheet" href="/css/style.css">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 
@@ -55,6 +55,8 @@
     <section class="card calc step" id="box-image">
       <h2>1. Image</h2>
       <input type="file" id="file" accept=".tif,.tiff,.png,.jpg,.jpeg,.bmp" disabled>
+      <p class="example">or <button type="button" id="load-example" disabled>Load example</button>
+        <span class="hint">SEM image of gold nanoparticles on ITO (X15,000), with parameters that work well for it already filled in every box.</span></p>
       <p id="image-info" class="hint">TIFF, PNG, JPG or BMP. Color images are converted to grayscale.</p>
       <div class="output" hidden>
         <canvas class="image"></canvas>
@@ -196,6 +198,6 @@
   </footer>
 
   <script src="https://cdn.jsdelivr.net/pyodide/v0.29.5/full/pyodide.js"></script>
-  <script src="app.js?v=6"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>
