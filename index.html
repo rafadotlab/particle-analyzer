@@ -4,9 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Particle analyzer | rafa.lab</title>
-  <!-- the main site's theme first, then the tool's own pieces -->
+  <!-- the main site's theme first, then the tool's own pieces.
+       ?v= is the version of the tool's files: change it here AND in VERSION in app.js on every update,
+       so a browser never mixes a cached old file with a new one. -->
   <link rel="stylesheet" href="/css/style.css">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 
@@ -39,118 +41,148 @@
       <a href="https://pyodide.org" target="_blank" rel="noopener">Pyodide</a>.
     </p>
     <p>
-      Steps: crop &rarr; bilateral filter &rarr; threshold &rarr; split touching particles &rarr; measure and filter by area.
-      <a href="https://github.com/rafadotlab/particle-analyzer#how-the-analysis-works-analysispy" target="_blank" rel="noopener">What each step does and why</a>.
-      The results show the image after each step. The
-      <a href="https://colab.research.google.com/github/rafadotlab/particle-analyzer/blob/main/notebook/particle_analyzer.ipynb" target="_blank" rel="noopener">Colab notebook</a>
-      runs the same code one step at a time.
+      Work through the boxes from top to bottom: set the parameters of a step and click <em>Apply</em> to see the
+      treated image; the next step opens once the previous one has run. Changing a step later updates the steps
+      after it. <a href="https://github.com/rafadotlab/particle-analyzer#how-the-analysis-works-analysispy" target="_blank" rel="noopener">What each step does and why</a>.
+      The same workflow as a <a href="https://colab.research.google.com/github/rafadotlab/particle-analyzer/blob/main/notebook/particle_analyzer.ipynb" target="_blank" rel="noopener">Colab notebook</a>.
     </p>
     </div>
 
     <p id="status" class="status" role="status">Loading the Python environment (first visit can take ~20&nbsp;s)&hellip;</p>
 
-    <!-- 1. Image -->
-    <section class="card calc">
+    <!-- Each step box: data-step is the step name in analysis.run_step; its inputs are that step's parameters. -->
+
+    <section class="card calc step" id="box-image">
       <h2>1. Image</h2>
       <input type="file" id="file" accept=".tif,.tiff,.png,.jpg,.jpeg,.bmp" disabled>
       <p id="image-info" class="hint">TIFF, PNG, JPG or BMP. Color images are converted to grayscale.</p>
+      <div class="output" hidden>
+        <canvas class="image"></canvas>
+        <p><button type="button" id="run-all">Apply all steps</button>
+          <span class="hint">runs every step below with its current values</span></p>
+      </div>
     </section>
 
-    <!-- 2. Parameters -->
-    <section class="card calc">
-      <h2>2. Parameters</h2>
-      <form id="params">
-        <fieldset>
-          <legend>Crop (pixels)</legend>
-          <p class="hint">Use <em>Bottom</em> to cut off the SEM information bar.</p>
-          <div class="grid">
-            <label>Top <input type="number" name="top" min="0" value="0"></label>
-            <label>Bottom <input type="number" name="bottom" min="1" value="1"></label>
-            <label>Left <input type="number" name="left" min="0" value="0"></label>
-            <label>Right <input type="number" name="right" min="1" value="1"></label>
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend>Segmentation</legend>
-          <p class="hint">
-            The bilateral filter smooths noise without blurring the particle edges.
-            Particles are the pixels between <em>Threshold min</em> and <em>max</em> (gold is brighter than ITO); use the gray-level histogram in the results to place them.
-            Splitting cuts touching particles where they narrow; a higher <em>Split sigma</em> gives fewer cuts.
-            It often leaves small touching particles joined, so check the outlines in the results.
-          </p>
-          <div class="grid">
-            <label><input type="checkbox" name="use_filter" checked> Bilateral filter</label>
-            <label>Filter radius <input type="number" name="filter_radius" min="0.5" step="0.5" value="1"></label>
-            <label>Threshold min <input type="number" name="threshold_min" min="0" max="255" value="145"></label>
-            <label>Threshold max <input type="number" name="threshold_max" min="0" max="255" value="255"></label>
-            <label><input type="checkbox" name="split" checked> Split touching particles</label>
-            <label>Split sigma <input type="number" name="split_sigma" min="0.5" step="0.5" value="3.5"></label>
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend>Scale and filtering</legend>
-          <p class="hint">
-            For another magnification, type your own <em>Pixels per &micro;m</em>:
-            scale bar length in pixels / its length in &micro;m (e.g. 212&nbsp;px for 2&nbsp;&micro;m = 106).
-            Particles smaller than the minimum area are treated as noise and ignored.
-          </p>
-          <div class="grid">
-            <label>Magnification
-              <select name="preset">
-                <option value="53">X5000 (53 px/&micro;m)</option>
-                <option value="106" selected>X10000 (106 px/&micro;m)</option>
-                <option value="160">X15000 (160 px/&micro;m)</option>
-                <option value="custom">Custom</option>
-              </select>
-            </label>
-            <label>Pixels per &micro;m <input type="number" name="px_per_um" min="0.001" step="any" value="106"></label>
-            <label>Min. particle area (&micro;m&sup2;) <input type="number" name="min_area_um2" min="0" step="any" value="0.0001"></label>
-            <label>Histogram of
-              <select name="hist_param">
-                <option value="equivalent_diameter_um">Equivalent diameter</option>
-                <option value="feret_diameter_max_um">Feret diameter</option>
-                <option value="area_um2">Area</option>
-              </select>
-            </label>
-            <label>Histogram bins <input type="number" name="bins" min="2" max="200" value="20"></label>
-          </div>
-        </fieldset>
-
-        <button type="submit" id="run" disabled>Analyze</button>
-      </form>
+    <section class="card calc step locked" data-step="crop">
+      <h2>2. Crop</h2>
+      <p class="hint">Removes the SEM information bar and any region that should not be counted. Coverage is relative to the cropped area.</p>
+      <div class="grid">
+        <label>Top (px) <input type="number" name="top" min="0" value="0"></label>
+        <label>Bottom (px) <input type="number" name="bottom" min="1" value="1"></label>
+        <label>Left (px) <input type="number" name="left" min="0" value="0"></label>
+        <label>Right (px) <input type="number" name="right" min="1" value="1"></label>
+      </div>
+      <button type="button" class="apply">Apply</button>
+      <div class="output" hidden>
+        <p class="result"></p>
+        <canvas class="image"></canvas>
+      </div>
     </section>
 
-    <!-- 3. Results -->
-    <section class="card calc" id="results" hidden>
-      <h2>3. Results</h2>
-      <dl id="summary" class="summary"></dl>
-
-      <h3>Image after each step</h3>
-      <div class="steps" role="group" aria-label="Image after each step">
-        <button type="button" data-step="cropped">Crop</button>
-        <button type="button" data-step="filtered">Filter</button>
-        <button type="button" data-step="binary">Threshold</button>
-        <button type="button" data-step="selected">Split</button>
-        <button type="button" data-step="overlay">Particles</button>
+    <section class="card calc step locked" data-step="filter">
+      <h2>3. Bilateral filter</h2>
+      <p class="hint">Smooths noise without blurring the particle edges, which gives a cleaner threshold. Turn it off to threshold the cropped image directly.</p>
+      <div class="grid">
+        <label><input type="checkbox" name="use_filter" checked> Use the filter</label>
+        <label>Filter radius (px) <input type="number" name="filter_radius" min="0.5" step="0.5" value="1"></label>
       </div>
-      <p class="hint" id="step-hint"></p>
-      <canvas id="step-image" class="image"></canvas>
-
-      <div class="charts">
-        <figure>
-          <figcaption>Gray levels of the image that is thresholded (red lines: threshold min and max)</figcaption>
-          <canvas id="hist-threshold" width="480" height="220"></canvas>
-        </figure>
-        <figure>
-          <figcaption id="hist-size-title">Particle size distribution</figcaption>
-          <canvas id="hist-size" width="480" height="220"></canvas>
-        </figure>
+      <button type="button" class="apply">Apply</button>
+      <div class="output" hidden>
+        <canvas class="image"></canvas>
       </div>
+    </section>
 
-      <h3>Particles <button type="button" id="download">Download CSV</button></h3>
-      <div class="table-wrap"><table id="table"></table></div>
+    <section class="card calc step locked" data-step="threshold">
+      <h2>4. Threshold</h2>
+      <p class="hint">Particles are the pixels between the minimum and maximum gray level (gold is brighter than ITO). Use the histogram to place the limits.</p>
+      <div class="grid">
+        <label>Threshold min <input type="number" name="threshold_min" min="0" max="255" value="145"></label>
+        <label>Threshold max <input type="number" name="threshold_max" min="0" max="255" value="255"></label>
+      </div>
+      <button type="button" class="apply">Apply</button>
+      <div class="output" hidden>
+        <figure class="chart">
+          <figcaption>Gray levels of the filtered image (log scale; red lines: threshold min and max)</figcaption>
+          <canvas class="hist" width="480" height="220"></canvas>
+        </figure>
+        <canvas class="image"></canvas>
+      </div>
+    </section>
+
+    <section class="card calc step locked" data-step="split">
+      <h2>5. Split touching particles</h2>
+      <p class="hint">Cuts touching particles where they narrow (distance-transform watershed). A higher sigma gives fewer cuts.
+        Small touching particles often stay joined; check the outlines in the next steps.</p>
+      <div class="grid">
+        <label><input type="checkbox" name="split" checked> Split touching particles</label>
+        <label>Split sigma <input type="number" name="split_sigma" min="0.5" step="0.5" value="3.5"></label>
+      </div>
+      <button type="button" class="apply">Apply</button>
+      <div class="output" hidden>
+        <canvas class="image"></canvas>
+      </div>
+    </section>
+
+    <section class="card calc step locked" data-step="particles">
+      <h2>6. Particles found</h2>
+      <p class="hint">Each particle is labeled and measured in µm with the scale. For another magnification, type your own
+        pixels per µm: scale bar length in pixels / its length in µm (e.g. 212&nbsp;px for 2&nbsp;µm = 106).</p>
+      <div class="grid">
+        <label>Magnification
+          <select name="preset">
+            <option value="53">X5000 (53 px/&micro;m)</option>
+            <option value="106" selected>X10000 (106 px/&micro;m)</option>
+            <option value="160">X15000 (160 px/&micro;m)</option>
+            <option value="custom">Custom</option>
+          </select>
+        </label>
+        <label>Pixels per &micro;m <input type="number" name="px_per_um" min="0.001" step="any" value="106"></label>
+      </div>
+      <button type="button" class="apply">Apply</button>
+      <div class="output" hidden>
+        <p class="result"></p>
+        <canvas class="image"></canvas>
+      </div>
+    </section>
+
+    <section class="card calc step locked" data-step="area">
+      <h2>7. Area filter and statistics</h2>
+      <p class="hint">Particles smaller than the minimum area are noise specks and are ignored.
+        Red: kept particles, used in the statistics. Yellow: removed.</p>
+      <div class="grid">
+        <label>Min. particle area (&micro;m&sup2;) <input type="number" name="min_area_um2" min="0" step="any" value="0.0001"></label>
+      </div>
+      <button type="button" class="apply">Apply</button>
+      <div class="output" hidden>
+        <canvas class="image"></canvas>
+        <dl class="summary"></dl>
+        <div class="table-wrap"><table></table></div>
+      </div>
+    </section>
+
+    <section class="card calc step locked" data-step="histogram">
+      <h2>8. Histogram</h2>
+      <p class="hint">Size distribution of the same particles used in the statistics.</p>
+      <div class="grid">
+        <label>Histogram of
+          <select name="hist_param">
+            <option value="equivalent_diameter_um">Equivalent diameter</option>
+            <option value="feret_diameter_max_um">Feret diameter</option>
+            <option value="area_um2">Area</option>
+          </select>
+        </label>
+        <label>Bins <input type="number" name="bins" min="2" max="200" value="20"></label>
+      </div>
+      <button type="button" class="apply">Apply</button>
+      <div class="output" hidden>
+        <canvas class="hist" width="480" height="220"></canvas>
+      </div>
+    </section>
+
+    <section class="card calc step locked" id="box-save">
+      <h2>9. Save</h2>
+      <p class="hint">The table of the kept particles (step 7) as CSV.</p>
+      <button type="button" id="download" disabled>Download CSV</button>
     </section>
   </main>
 
@@ -159,6 +191,6 @@
   </footer>
 
   <script src="https://cdn.jsdelivr.net/pyodide/v0.29.5/full/pyodide.js"></script>
-  <script src="app.js"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

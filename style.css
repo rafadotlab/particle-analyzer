@@ -23,14 +23,19 @@ h3 button { font-size: 13px; padding: 4px 10px; margin-left: 8px; vertical-align
 .summary dt { color: #555; }
 .summary dd { margin: 0; font-weight: 600; }
 
-.steps { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 6px; }
-.card.calc .steps button[aria-pressed="true"] { border-style: inset; font-weight: 600; }
+/* ---------- Step boxes ---------- */
+.step.locked { opacity: 0.5; }
+.step.locked :is(input, select, button) { pointer-events: none; }
+.step.done h2::after { content: " \2713"; }   /* check mark once the step has run */
+.step .grid { margin: 0 0 10px; }
+.step .output { margin-top: 12px; }
+.step .result { font-weight: 600; margin: 0 0 6px; }
+.chart { margin: 0 0 12px; }
+.chart figcaption { font-size: 12px; color: #555; margin-bottom: 4px; }
+.step canvas.hist { width: 100%; max-width: 480px; height: auto; border: 2px inset #ddd; }
+.step .summary { margin: 12px 0; }
 canvas.image { max-width: 100%; height: auto; border: 1px solid #e5e5e5; image-rendering: pixelated; }
 
-.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin: 16px 0; }
-.charts figure { margin: 0; }
-.charts figcaption { font-size: 14px; color: #555; margin-bottom: 4px; }
-.charts canvas { width: 100%; height: auto; border: 1px solid #eee; }
 
 .table-wrap { max-height: 360px; overflow: auto; border: 1px solid #e5e5e5; }
 table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -53,6 +58,6 @@ button, .card.calc button {
 }
 button:active { border-style: inset; }
 button:disabled { background: #d4d0c8; color: #888; cursor: wait; }
-canvas.image, .charts canvas, .table-wrap { border: 2px inset #ddd; }
+canvas.image, .table-wrap { border: 2px inset #ddd; }
 th { background: #d4d0c8; }
 .summary dt { color: #333; }

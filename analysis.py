@@ -190,9 +190,14 @@ def measure_particles(selected, px_per_um, min_area_um2=0.0):
                 "area_px": int(p.area),
             }
         )
-    kept = [r for r in rows if r["area_um2"] > float(min_area_um2)]
+    kept = filter_by_area(rows, min_area_um2)
     kept_labels = np.array([r["label"] for r in kept], dtype=label_image.dtype)
     return label_image, rows, kept, kept_labels
+
+
+def filter_by_area(rows, min_area_um2):
+    """Particles with area > min_area_um2 (smaller ones are usually noise specks)."""
+    return [r for r in rows if r["area_um2"] > float(min_area_um2)]
 
 
 def summarize(kept, n_total, shape, px_per_um):
@@ -221,17 +226,40 @@ def summarize(kept, n_total, shape, px_per_um):
     }
 
 
-def outline_rgba(gray, label_image, kept_labels):
-    """RGBA image (flattened uint8) of the gray image with the kept particles outlined in red."""
-    kept_only = np.where(np.isin(label_image, kept_labels), label_image, 0)
-    edges = segmentation.find_boundaries(kept_only, mode="thick")  # 2 px: visible when scaled down
+def outline_rgba(gray, label_image, kept_labels, removed_labels=()):
+    """RGBA image (flattened uint8) of the gray image with the kept particles outlined in red
+    and, if given, the removed ones in yellow."""
     rgba = np.empty(gray.shape + (4,), dtype=np.uint8)
     rgba[..., 0] = gray
     rgba[..., 1] = gray
     rgba[..., 2] = gray
     rgba[..., 3] = 255
-    rgba[edges] = (255, 0, 0, 255)
+    for labels, color in ((removed_labels, (255, 210, 0, 255)), (kept_labels, (255, 0, 0, 255))):
+        if len(labels):
+            only = np.where(np.isin(label_image, labels), label_image, 0)
+            edges = segmentation.find_boundaries(only, mode="thick")  # 2 px: visible when scaled down
+            rgba[edges] = color
     return rgba.ravel()
+
+
+HIST_PARAMS = ("equivalent_diameter_um", "feret_diameter_max_um", "area_um2")
+
+
+def size_histogram(kept, hist_param="equivalent_diameter_um", bins=20):
+    """Histogram of one size measure of the kept particles (the same ones as the statistics)."""
+    if hist_param not in HIST_PARAMS:
+        raise ValueError(f"unknown histogram parameter: {hist_param}")
+    values = [r[hist_param] for r in kept]
+    if values:
+        counts, edges = np.histogram(values, bins=max(2, int(bins)))
+    else:
+        counts, edges = np.zeros(1, dtype=int), np.array([0.0, 1.0])
+    return {"counts": counts.tolist(), "edges": edges.tolist()}
+
+
+def gray_histogram(img):
+    """Number of pixels at each gray level 0-255 (used to place the threshold limits)."""
+    return {"counts": np.bincount(img.ravel(), minlength=256).tolist(), "edges": list(range(257))}
 
 
 def analyze(
@@ -251,41 +279,25 @@ def analyze(
     hist_param="equivalent_diameter_um",
     bins=20,
 ):
-    """Run the whole pipeline on an 8-bit grayscale array. Returns a dict of plain Python values."""
+    """Run the whole pipeline at once on an 8-bit grayscale array. Returns a dict of plain values
+    and the image after each step."""
     bottom = img.shape[0] if bottom is None else bottom
     right = img.shape[1] if right is None else right
     cropped = crop(img, top, bottom, left, right)
-    to_threshold = bilateral_filter(cropped, filter_radius) if use_filter else cropped
-    binary = threshold(to_threshold, threshold_min, threshold_max)
+    filtered = bilateral_filter(cropped, filter_radius) if use_filter else cropped
+    binary = threshold(filtered, threshold_min, threshold_max)
     selected = split_touching_objects(binary, split_sigma) if split else binary > 0
 
     label_image, rows, kept, kept_labels = measure_particles(selected, px_per_um, min_area_um2)
-    summary = summarize(kept, len(rows), cropped.shape, px_per_um)
-
-    # histogram of the image that is actually thresholded (filtered and cropped)
-    threshold_hist = {
-        "counts": np.bincount(to_threshold.ravel(), minlength=256).tolist(),
-        "edges": list(range(257)),
-    }
-    if hist_param not in ("equivalent_diameter_um", "feret_diameter_max_um", "area_um2"):
-        raise ValueError(f"unknown histogram parameter: {hist_param}")
-    values = [r[hist_param] for r in kept]  # same particles as the statistics
-    if values:
-        counts, edges = np.histogram(values, bins=max(2, int(bins)))
-    else:
-        counts, edges = np.zeros(1, dtype=int), np.array([0.0, 1.0])
-    size_hist = {"counts": counts.tolist(), "edges": edges.tolist()}
-
     return {
-        "summary": summary,
+        "summary": summarize(kept, len(rows), cropped.shape, px_per_um),
         "columns": COLUMNS,
         "rows": kept,
         "overlay": outline_rgba(cropped, label_image, kept_labels),
-        "threshold_hist": threshold_hist,
-        "size_hist": size_hist,
-        # the image after each step (analyze_loaded sends them to the web page as flat arrays)
+        "threshold_hist": gray_histogram(filtered),  # of the image that is actually thresholded
+        "size_hist": size_histogram(kept, hist_param, bins),
         "cropped": cropped,
-        "filtered": to_threshold,
+        "filtered": filtered,
         "binary": binary,
         "selected": selected,
         "label_image": label_image,
@@ -293,33 +305,83 @@ def analyze(
 
 
 # ---------------------------------------------------------------------------
-# Helpers for the web page (Pyodide): keep the loaded image between calls.
+# Web page (Pyodide): the page runs the steps one at a time, like the notebook.
+# Each step reads the result of the previous one from _state and stores its own.
 # ---------------------------------------------------------------------------
-_loaded = {"image": None}
+STEPS = ("crop", "filter", "threshold", "split", "particles", "area", "histogram")
+_state = {}
+
+
+def _to_py(obj):
+    return obj.to_py() if hasattr(obj, "to_py") else obj  # JavaScript objects from the page
+
+
+def _gray(img):
+    """An image for the page: flat 8-bit gray pixels and its size."""
+    img = np.asarray(img)
+    if img.dtype == bool:
+        img = img.astype(np.uint8) * 255
+    return {"gray": np.ascontiguousarray(img, dtype=np.uint8).ravel(),
+            "height": int(img.shape[0]), "width": int(img.shape[1])}
 
 
 def load_image(data):
-    """Called by the page with the file bytes. Returns the image size."""
-    if hasattr(data, "to_py"):  # JavaScript Uint8Array
-        data = data.to_py()
-    img, note = load_image_array(data)
-    _loaded["image"] = img
-    return {"height": int(img.shape[0]), "width": int(img.shape[1]), "note": note}
+    """Called by the page with the file bytes. Returns the image to show and its size."""
+    img, note = load_image_array(_to_py(data))
+    _state.clear()
+    _state["image"] = img
+    out = _gray(img)
+    out["note"] = note
+    return out
 
 
-def analyze_loaded(params):
-    """Called by the page with the form values."""
-    if _loaded["image"] is None:
-        raise ValueError("load an image first")
-    if hasattr(params, "to_py"):
-        params = params.to_py()
-    result = analyze(_loaded["image"], **dict(params))
-    # the image after each step, as flat 8-bit gray arrays (0/255 for the masks) for the page to draw
-    result["steps"] = {
-        "cropped": result.pop("cropped").ravel(),
-        "filtered": result.pop("filtered").ravel(),
-        "binary": result.pop("binary").ravel(),
-        "selected": (result.pop("selected") > 0).astype(np.uint8).ravel() * 255,
-    }
-    result.pop("label_image")
-    return result
+def run_step(step, params):
+    """Run one step (one of STEPS) with the values of its box on the page."""
+    p = dict(_to_py(params))
+    needs = {"crop": "image", "filter": "cropped", "threshold": "filtered", "split": "binary",
+             "particles": "selected", "area": "rows", "histogram": "kept"}[step]
+    if needs not in _state:
+        raise ValueError("run the previous step first")
+    s = _state
+    # results of this step and the later ones are recomputed, so drop them first
+    outputs = {"crop": ["cropped"], "filter": ["filtered"], "threshold": ["binary"], "split": ["selected"],
+               "particles": ["label_image", "rows", "px_per_um"], "area": ["kept"], "histogram": []}
+    for later in STEPS[STEPS.index(step):]:
+        for key in outputs[later]:
+            s.pop(key, None)
+    if step == "crop":
+        s["cropped"] = crop(s["image"], p["top"], p["bottom"], p["left"], p["right"])
+        return _gray(s["cropped"])
+    if step == "filter":
+        s["filtered"] = bilateral_filter(s["cropped"], p["filter_radius"]) if p["use_filter"] else s["cropped"]
+        return _gray(s["filtered"])
+    if step == "threshold":
+        s["binary"] = threshold(s["filtered"], p["threshold_min"], p["threshold_max"])
+        out = _gray(s["binary"])
+        out["hist"] = gray_histogram(s["filtered"])
+        return out
+    if step == "split":
+        s["selected"] = split_touching_objects(s["binary"], p["split_sigma"]) if p["split"] else s["binary"] > 0
+        return _gray(s["selected"])
+    if step == "particles":
+        label_image, rows, _, labels = measure_particles(s["selected"], p["px_per_um"], 0)
+        s.update(label_image=label_image, rows=rows, px_per_um=float(p["px_per_um"]))
+        out = _gray(s["cropped"])
+        out.update(rgba=outline_rgba(s["cropped"], label_image, labels), count=len(rows))
+        return out
+    if step == "area":
+        kept = filter_by_area(s["rows"], p["min_area_um2"])
+        kept_set = {r["label"] for r in kept}
+        removed = [r["label"] for r in s["rows"] if r["label"] not in kept_set]
+        s["kept"] = kept
+        out = _gray(s["cropped"])
+        out.update(
+            rgba=outline_rgba(s["cropped"], s["label_image"], sorted(kept_set), removed),
+            summary=summarize(kept, len(s["rows"]), s["cropped"].shape, s["px_per_um"]),
+            columns=COLUMNS,
+            rows=kept,
+        )
+        return out
+    if step == "histogram":
+        return size_histogram(s["kept"], p["hist_param"], p["bins"])
+    raise ValueError(f"unknown step: {step}")

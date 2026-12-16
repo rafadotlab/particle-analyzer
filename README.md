@@ -4,7 +4,7 @@ Counts and measures particles in SEM images (for example, gold nanoparticles on 
 number of particles, total and relative coverage, area, equivalent diameter and Feret diameter.
 
 - **Notebook (Google Colab):** [open the notebook](https://colab.research.google.com/github/rafadotlab/particle-analyzer/blob/main/notebook/particle_analyzer.ipynb), step by step, with the image after each treatment.
-- **Web page:** https://rafadotlab.github.io/particle-analyzer/, the whole analysis in one click, with the image after each step. The image is analyzed on your computer (Python running in the browser via [Pyodide](https://pyodide.org)); it is not uploaded anywhere.
+- **Web page:** https://rafadotlab.github.io/particle-analyzer/, the same step-by-step workflow in boxes: each step has its parameters, an *Apply* button and the treated image. The image is analyzed on your computer (Python running in the browser via [Pyodide](https://pyodide.org)); it is not uploaded anywhere.
 
 Both use the same code, [`analysis.py`](analysis.py), so they give the same results.
 
@@ -15,6 +15,9 @@ analysis.py                        the analysis: one function per step (the core
 notebook/particle_analyzer.ipynb   the analysis applied step by step, showing each image
 index.html, app.js, style.css      the web page, which runs analysis.py in the browser
 ```
+
+When you change `app.js`, `style.css` or `analysis.py`, raise the version number in `index.html` (`?v=`) and in
+`VERSION` in `app.js`, so browsers don't mix a cached old file with a new one.
 
 ## How the analysis works (`analysis.py`)
 
@@ -30,7 +33,8 @@ Each step is a function. The output of one step is the input of the next.
 | 6. Measure and filter | `measure_particles` | Labels each connected particle and measures it with scikit-image `regionprops`: area, equivalent diameter (circle with the same area) and maximum Feret diameter (longest distance across, shows elongated particles). Converts pixels to µm with the scale and drops particles below the minimum area (noise specks). | `px_per_um` (106), `min_area_um2` (0.0001) |
 | 7. Statistics | `summarize` | Count, total coverage (µm²), relative coverage (% of the cropped area), and mean ± sample standard deviation (n−1) of area, equivalent diameter and Feret diameter. | – |
 
-`analyze()` runs all the steps at once; the web page uses it. The notebook calls the steps one by one.
+The notebook calls these functions one by one. The web page does the same through `run_step()`, which keeps each
+step's result for the next one. `analyze()` runs all the steps at once, with the same results.
 
 **Scale presets** (`SCALE_PRESETS_PX_PER_UM`): X5000 = 53, X10000 = 106, X15000 = 160 pixels per µm.
 For another magnification, set `px_per_um` to your own value (scale bar length in pixels / its length in µm).

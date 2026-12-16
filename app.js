@@ -1,16 +1,22 @@
-// Particle analyzer page: loads Python (Pyodide) in the browser and runs analysis.py.
-// Nothing is uploaded anywhere: the image is read and analyzed on the visitor's computer.
+// Particle analyzer page: loads Python (Pyodide) in the browser and runs analysis.py one step at a time,
+// like the notebook. Nothing is uploaded anywhere: the image is read and analyzed on the visitor's computer.
+
+// Version of the tool's files: keep it equal to the ?v= in index.html (see the note there).
+const VERSION = "5";
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $("status");
-const form = $("params");
-const runButton = $("run");
+const stepBoxes = [...document.querySelectorAll("section.step[data-step]")];
+const steps = stepBoxes.map((box) => box.dataset.step);   // same names as analysis.STEPS
 
-let analysis = null;   // the analysis.py module, once Python is ready
-let lastRows = [];     // particle table of the last analysis, for the CSV download
+let analysis = null;      // the analysis.py module, once Python is ready
+let imageLoaded = false;
+let busy = false;
+const done = new Set();   // steps whose result is shown and up to date
+let keptRows = [], columns = [];
 let imageName = "image";
 
-// Lets the browser repaint (e.g. show "Analyzing...") before Python blocks the page.
+// Lets the browser repaint (e.g. show "Running...") before Python blocks the page.
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 
 function setStatus(text, kind = "") {
@@ -35,9 +41,10 @@ async function init() {
   try {
     const pyodide = await loadPyodide();
     await pyodide.loadPackage(["numpy", "scipy", "scikit-image", "pillow"]);
-    const code = await (await fetch("analysis.py")).text();
+    const code = await (await fetch(`analysis.py?v=${VERSION}`)).text();
     pyodide.FS.writeFile("analysis.py", code);
     analysis = pyodide.pyimport("analysis");
+    if (!analysis.run_step) throw new Error("old version of analysis.py: reload the page");
     window.pyodide = pyodide;
     $("file").disabled = false;
     setStatus("Ready. Choose an image to start.", "ok");
@@ -47,6 +54,65 @@ async function init() {
   }
 }
 
+// ---------- Boxes: which ones are open ----------
+function updateBoxes() {
+  stepBoxes.forEach((box, i) => {
+    const open = i === 0 ? imageLoaded : done.has(steps[i - 1]);
+    box.classList.toggle("locked", !open);
+    box.classList.toggle("done", done.has(steps[i]));
+    box.querySelector(".apply").disabled = !open || busy;
+  });
+  $("box-save").classList.toggle("locked", !done.has("area"));
+  $("download").disabled = !done.has("area") || busy;
+  $("run-all").disabled = !imageLoaded || busy;
+}
+
+function readParams(box) {
+  const params = {};
+  for (const el of box.querySelectorAll("input[name], select[name]")) {
+    if (el.name === "preset") continue;
+    params[el.name] = el.type === "checkbox" ? el.checked : el.type === "number" ? Number(el.value) : el.value;
+  }
+  return params;
+}
+
+// Runs step `index`, then the later steps that were already shown (all of them with all = true),
+// so every image on the page stays consistent with the boxes above it.
+async function runFrom(index, all = false) {
+  busy = true;
+  updateBoxes();
+  try {
+    for (let j = index; j < steps.length; j++) {
+      if (j !== index && !all && !done.has(steps[j])) break;
+      const box = stepBoxes[j];
+      const params = readParams(box);
+      setStatus(`Running: ${box.querySelector("h2").textContent}...`);
+      await nextFrame();
+      try {
+        const out = toJs(analysis.run_step(steps[j], window.pyodide.toPy(params)));
+        render(steps[j], box, out, params);
+        done.add(steps[j]);
+      } catch (err) {
+        console.error(err);
+        for (let k = j; k < steps.length; k++) {   // this step and the later ones are no longer valid
+          done.delete(steps[k]);
+          stepBoxes[k].querySelector(".output").hidden = true;
+        }
+        setStatus(`${box.querySelector("h2").textContent} failed: ${shortError(err)}`, "error");
+        return;
+      }
+    }
+    const next = stepBoxes.find((b) => !done.has(b.dataset.step));
+    setStatus(next ? `Done. Next: ${next.querySelector("h2").textContent}.` : "Done: all steps applied.", "ok");
+  } finally {
+    busy = false;
+    updateBoxes();
+  }
+}
+
+stepBoxes.forEach((box, i) => box.querySelector(".apply").addEventListener("click", () => runFrom(i)));
+$("run-all").addEventListener("click", () => runFrom(0, true));
+
 // ---------- 1. Image ----------
 $("file").addEventListener("change", async () => {
   const file = $("file").files[0];
@@ -55,71 +121,45 @@ $("file").addEventListener("change", async () => {
   setStatus("Reading the image...");
   await nextFrame();
   try {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const info = toJs(analysis.load_image(bytes));
+    const out = toJs(analysis.load_image(new Uint8Array(await file.arrayBuffer())));
+    const crop = stepBoxes[0];
     const set = (name, value, max) => {
-      form.elements[name].value = value;
-      form.elements[name].max = max;
+      crop.querySelector(`[name=${name}]`).value = value;
+      crop.querySelector(`[name=${name}]`).max = max;
     };
-    set("top", 0, info.height - 1);
-    set("bottom", info.height, info.height);
-    set("left", 0, info.width - 1);
-    set("right", info.width, info.width);
-    $("image-info").textContent = `${file.name}: ${info.width} x ${info.height} px` +
-      (info.note ? ` (${info.note})` : "");
-    runButton.disabled = false;
-    setStatus("Image loaded. Adjust the parameters and click Analyze.", "ok");
+    set("top", 0, out.height - 1);
+    set("bottom", out.height, out.height);
+    set("left", 0, out.width - 1);
+    set("right", out.width, out.width);
+    $("image-info").textContent = `${file.name}: ${out.width} x ${out.height} px` + (out.note ? ` (${out.note})` : "");
+    drawImage($("box-image").querySelector("canvas"), out);
+    $("box-image").querySelector(".output").hidden = false;
+    done.clear();
+    for (const box of stepBoxes) box.querySelector(".output").hidden = true;
+    imageLoaded = true;
+    setStatus("Image loaded. Next: 2. Crop (Bottom cuts off the SEM information bar).", "ok");
   } catch (err) {
     console.error(err);
-    runButton.disabled = true;
+    imageLoaded = false;
+    done.clear();
     setStatus("Could not read this image: " + shortError(err), "error");
   }
+  updateBoxes();
 });
 
-// ---------- 2. Parameters ----------
-form.elements.preset.addEventListener("change", () => {
-  const value = form.elements.preset.value;
-  if (value !== "custom") form.elements.px_per_um.value = value;
-});
-form.elements.px_per_um.addEventListener("input", () => {
-  const match = [...form.elements.preset.options].find((o) => o.value === form.elements.px_per_um.value);
-  form.elements.preset.value = match ? match.value : "custom";
-});
-
-function readParams() {
-  const f = form.elements;
-  const num = (name) => Number(f[name].value);
-  return {
-    top: num("top"), bottom: num("bottom"), left: num("left"), right: num("right"),
-    use_filter: f.use_filter.checked, filter_radius: num("filter_radius"),
-    threshold_min: num("threshold_min"), threshold_max: num("threshold_max"),
-    split: f.split.checked, split_sigma: num("split_sigma"),
-    px_per_um: num("px_per_um"), min_area_um2: num("min_area_um2"),
-    hist_param: f.hist_param.value, bins: num("bins"),
-  };
+// ---------- 6. Scale presets ----------
+{
+  const box = stepBoxes[steps.indexOf("particles")];
+  const preset = box.querySelector("[name=preset]"), px = box.querySelector("[name=px_per_um]");
+  preset.addEventListener("change", () => { if (preset.value !== "custom") px.value = preset.value; });
+  px.addEventListener("input", () => {
+    const match = [...preset.options].find((o) => o.value === px.value);
+    preset.value = match ? match.value : "custom";
+  });
 }
 
-form.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (!analysis) return;
-  const params = readParams();
-  runButton.disabled = true;
-  setStatus("Analyzing... (large images can take a few seconds)");
-  await nextFrame();
-  try {
-    const result = toJs(analysis.analyze_loaded(window.pyodide.toPy(params)));
-    render(result, params);
-    setStatus(`Done: ${result.summary.count} particles.`, "ok");
-  } catch (err) {
-    console.error(err);
-    setStatus("Analysis failed: " + shortError(err), "error");
-  } finally {
-    runButton.disabled = false;
-  }
-});
-
-// ---------- 3. Results ----------
-const fmt = (x, digits) => (x === null || Number.isNaN(x) ? "–" : x.toFixed(digits));
+// ---------- Results of each step ----------
+const fmt = (x, digits) => (x == null || Number.isNaN(x) ? "–" : x.toFixed(digits));  // == null: None arrives as undefined
 const pm = (mean, std, digits) => `${fmt(mean, digits)} ± ${fmt(std, digits)}`;
 
 const PARAM_LABELS = {
@@ -128,8 +168,25 @@ const PARAM_LABELS = {
   area_um2: "Area (µm²)",
 };
 
-function render(result, params) {
-  const s = result.summary;
+function render(step, box, out, params) {
+  const result = box.querySelector(".result");
+  if (out.gray || out.rgba) drawImage(box.querySelector("canvas.image"), out);
+  if (step === "crop") result.textContent = `Cropped size: ${out.width} x ${out.height} px`;
+  if (step === "threshold") {
+    // log scale: the background peak would otherwise hide the particles' gray levels
+    drawBars(box.querySelector("canvas.hist"), out.hist.counts, out.hist.edges, "Gray level (count in log scale)",
+      [params.threshold_min, params.threshold_max], true);
+  }
+  if (step === "particles") result.textContent = `Particles found: ${out.count}`;
+  if (step === "area") renderStatistics(box, out, params);
+  if (step === "histogram") {
+    drawBars(box.querySelector("canvas.hist"), out.counts, out.edges, PARAM_LABELS[params.hist_param]);
+  }
+  box.querySelector(".output").hidden = false;
+}
+
+function renderStatistics(box, out, params) {
+  const s = out.summary;
   const items = [
     ["Number of particles", `${s.count}` +
       (s.removed ? ` (${s.removed} smaller than ${params.min_area_um2} µm² removed)` : "")],
@@ -140,84 +197,39 @@ function render(result, params) {
     ["Average Feret diameter", `${pm(s.mean_feret_um, s.std_feret_um, 4)} µm`],
     ["Analyzed region", `${s.width_px} x ${s.height_px} px = ${fmt(s.image_area_um2, 2)} µm²`],
   ];
-  $("summary").innerHTML = "";
+  const dl = box.querySelector(".summary");
+  dl.innerHTML = "";
   for (const [label, value] of items) {
-    $("summary").insertAdjacentHTML("beforeend", "<dt></dt><dd></dd>");
-    $("summary").lastElementChild.previousElementSibling.textContent = label;
-    $("summary").lastElementChild.textContent = value;
+    dl.append(Object.assign(document.createElement("dt"), { textContent: label }));
+    dl.append(Object.assign(document.createElement("dd"), { textContent: value }));
   }
 
-  // image after each step; the last step (outlines) is shown first
-  lastImages = { ...result.steps, overlay: result.overlay, width: s.width_px, height: s.height_px };
-  lastParams = params;
-  showStep(selectedStep);
-
-  // charts
-  const t = result.threshold_hist;
-  // log scale: the background peak would otherwise hide the particles' gray levels
-  drawBars($("hist-threshold"), t.counts, t.edges, "Gray level (count in log scale)",
-    [params.threshold_min, params.threshold_max], true);
-  const h = result.size_hist;
-  $("hist-size-title").textContent = `Particle size distribution: ${PARAM_LABELS[params.hist_param]}`;
-  drawBars($("hist-size"), h.counts, h.edges, PARAM_LABELS[params.hist_param]);
-
-  // table
-  lastRows = result.rows;
-  const cols = result.columns;
-  const head = "<tr>" + cols.map((c) => `<th>${c}</th>`).join("") + "</tr>";
-  const body = lastRows.map((r) =>
-    "<tr>" + cols.map((c) => `<td>${Number.isInteger(r[c]) ? r[c] : r[c].toPrecision(5)}</td>`).join("") + "</tr>"
+  keptRows = out.rows;
+  columns = out.columns;
+  const head = "<tr>" + columns.map((c) => `<th>${c}</th>`).join("") + "</tr>";
+  const body = keptRows.map((r) =>
+    "<tr>" + columns.map((c) => `<td>${Number.isInteger(r[c]) ? r[c] : r[c].toPrecision(5)}</td>`).join("") + "</tr>"
   ).join("");
-  $("table").innerHTML = head + body;
-  $("table").dataset.columns = cols.join(",");
-
-  $("results").hidden = false;
+  box.querySelector("table").innerHTML = head + body;
 }
 
-// ---------- Image after each step ----------
-let lastImages = null;       // gray images of each step + the RGBA outline image
-let lastParams = null;
-let selectedStep = "overlay";
-
-const STEP_HINTS = {
-  cropped: () => "Cropped image: the region that is analyzed.",
-  filtered: (p) => p.use_filter
-    ? `Bilateral filter (radius ${p.filter_radius} px): noise smoothed, particle edges kept.`
-    : "Filter off: the cropped image is thresholded directly.",
-  binary: (p) => `Threshold: white pixels have gray levels from ${p.threshold_min} to ${p.threshold_max}.`,
-  selected: (p) => p.split
-    ? `Touching particles split (sigma ${p.split_sigma}): look for thin black cuts between particles.`
-    : "Split off: the threshold mask is used as it is.",
-  overlay: (p) => `Red outlines: particles kept after the minimum-area filter (> ${p.min_area_um2} µm²), drawn on the cropped image.`,
-};
-
-function showStep(step) {
-  selectedStep = step;
-  for (const b of document.querySelectorAll(".steps button")) {
-    b.setAttribute("aria-pressed", String(b.dataset.step === step));
-  }
-  if (!lastImages) return;
-  const { width, height } = lastImages;
-  const src = lastImages[step];
+// Draws a step image: out.rgba (outlines) if present, otherwise the gray pixels in out.gray.
+function drawImage(canvas, out) {
+  const { width, height } = out;
   let rgba;
-  if (step === "overlay") {
-    rgba = new Uint8ClampedArray(src.buffer, src.byteOffset, src.byteLength);
+  if (out.rgba) {
+    rgba = new Uint8ClampedArray(out.rgba.buffer, out.rgba.byteOffset, out.rgba.byteLength);
   } else {
+    const gray = out.gray;
     rgba = new Uint8ClampedArray(width * height * 4);
-    for (let i = 0, j = 0; i < src.length; i++, j += 4) {
-      rgba[j] = rgba[j + 1] = rgba[j + 2] = src[i];
+    for (let i = 0, j = 0; i < gray.length; i++, j += 4) {
+      rgba[j] = rgba[j + 1] = rgba[j + 2] = gray[i];
       rgba[j + 3] = 255;
     }
   }
-  const canvas = $("step-image");
   canvas.width = width;
   canvas.height = height;
   canvas.getContext("2d").putImageData(new ImageData(rgba, width, height), 0, 0);
-  $("step-hint").textContent = STEP_HINTS[step](lastParams);
-}
-
-for (const b of document.querySelectorAll(".steps button")) {
-  b.addEventListener("click", () => showStep(b.dataset.step));
 }
 
 // Simple bar chart. counts: n values, edges: n+1 bin edges, markers: x positions drawn as red lines.
@@ -270,9 +282,9 @@ function drawBars(canvas, counts, edges, xLabel, markers = [], logScale = false)
   ctx.fillText("0", pad.left - 4, pad.top + plotH);
 }
 
+// ---------- 9. Save ----------
 $("download").addEventListener("click", () => {
-  const cols = $("table").dataset.columns.split(",");
-  const csv = [cols.join(",")].concat(lastRows.map((r) => cols.map((c) => r[c]).join(","))).join("\n");
+  const csv = [columns.join(",")].concat(keptRows.map((r) => columns.map((c) => r[c]).join(","))).join("\n");
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
   link.download = `${imageName}_particles.csv`;
@@ -280,4 +292,5 @@ $("download").addEventListener("click", () => {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 });
 
+updateBoxes();
 init();
