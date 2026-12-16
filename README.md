@@ -30,7 +30,7 @@ Each step is a function. The output of one step is the input of the next.
 |---|---|---|---|
 | 1. Load | `load_image_array` | Reads the file as 8-bit grayscale (color with the ITU-R 601 weights, 16-bit divided by 256), so the gray-level thresholds mean the same for every image. | – |
 | 2. Crop | `crop` | Removes the SEM information bar and any region that should not be counted. Coverage is relative to the cropped area. | `top`, `bottom`, `left`, `right` (whole image) |
-| 3. Bilateral filter | `bilateral_filter` | Smooths noise **without blurring edges**: neighbors are weighted by distance and by gray-level similarity, so pixels across a particle edge barely mix. Gives a cleaner threshold. | `use_filter` (on), `filter_radius` (1 px) |
+| 3. Bilateral filter | `bilateral_filter` | Smooths noise **without blurring edges**: neighbors are weighted by distance and by gray-level similarity, so pixels across a particle edge barely mix. Gives a cleaner threshold. | `use_filter` (on), `filter_radius` (1 px; up to 5 px on the web page) |
 | 4. Threshold | `threshold` | Particles are the pixels with `threshold_min <= gray <= threshold_max`, because gold particles are brighter than the ITO. | `threshold_min` (145), `threshold_max` (255) |
 | 5. Split touching particles | `split_touching_objects` | Distance-transform watershed: the distance to the background peaks at each particle center and dips where two particles touch, so the mask is cut along the dips. `split_sigma` smooths the distance map (higher: fewer cuts). | `split` (on), `split_sigma` (3.5) |
 | 6. Measure and filter | `measure_particles` | Labels each connected particle and measures it with scikit-image `regionprops`: area, equivalent diameter (circle with the same area) and maximum Feret diameter (longest distance across, shows elongated particles). Converts pixels to µm with the scale and drops particles below the minimum area (noise specks). | `px_per_um` (106), `min_area_um2` (0.0001) |
@@ -62,6 +62,22 @@ Each step of `analysis.py` has its own cell, with its parameters and the image i
 - The first cell downloads `analysis.py` from the `main` branch, so a change to it reaches the notebook once it is on `main`.
 - To save changes from Colab: **File → Save a copy in GitHub**, branch `main`, path `notebook/particle_analyzer.ipynb`
   (keep this path). Leave out the cell outputs to keep the file small.
+
+## Using the web page
+
+The page has the same boxes as the notebook, from 1. Image to 9. Save:
+
+- **Load an image** (TIFF, PNG, JPG or BMP) or click **Load example**, which loads
+  `examples/ito37f_007_e.tif` and fills every box with parameters that work for it (crop 200–800,
+  threshold 145–255, X15,000 scale of 160 px/µm).
+- Each box unlocks once the previous one has been applied. **Run all steps** applies every box in order.
+  Changing a parameter and pressing *Apply* re-runs that step and clears the results below it.
+- **Filter radius is limited to 5 px** on the page: the filter runs much slower in the browser, and 1–2 px is
+  usually enough. The notebook has no limit.
+- **Save** exports the particle table (CSV), the step 7 outlined image (PNG) and the step 8 histogram (PNG).
+- Buttons and the file input stay disabled while Python is loading or a step is running.
+  Errors (a file that is not an image, invalid parameters, `analysis.py` not downloaded) are shown in the
+  status line, and old results are hidden.
 
 ## Notes and limitations
 
