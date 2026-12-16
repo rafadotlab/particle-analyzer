@@ -15,10 +15,13 @@ a { color: #0066cc; }
 /* ---------- Header ---------- */
 .site-header { text-align: center; padding: 24px 16px 8px; border-bottom: 1px solid #e5e5e5; }
 .logo { font-size: 24px; font-weight: 600; color: #222; text-decoration: none; }
-.back { margin: 4px 0 8px; font-size: 14px; }
 
 /* ---------- Content ---------- */
 .content { max-width: 960px; margin: 0 auto; padding: 32px 16px; }
+
+/* trail at the top: Tools › Particle analyzer */
+.breadcrumb { font-size: 14px; margin: 0 0 8px; }
+.content h1 { margin-top: 0; }
 
 .status { background: #f5f7fa; border-left: 4px solid #0066cc; padding: 8px 12px; }
 .status.error { border-left-color: #c62828; background: #fdecea; }
