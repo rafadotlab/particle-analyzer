@@ -33,6 +33,7 @@ Each step is a function. The output of one step is the input of the next.
 `analyze()` runs all the steps at once; the web page uses it. The notebook calls the steps one by one.
 
 **Scale presets** (`SCALE_PRESETS_PX_PER_UM`): X5000 = 53, X10000 = 106, X15000 = 160 pixels per µm.
+For another magnification, set `px_per_um` to your own value (scale bar length in pixels / its length in µm).
 
 Only numpy, scipy, scikit-image and Pillow are used, so the same file runs in Colab, Jupyter and the browser.
 The bilateral filter follows SimpleITK's `Bilateral` filter, and the split follows `split_touching_objects`
