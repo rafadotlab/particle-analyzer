@@ -8,6 +8,8 @@ number of particles, total and relative coverage, area, equivalent diameter and 
 
 Both use the same code, [`analysis.py`](analysis.py), so they give the same results.
 
+This project is listed on the Projects page of rafa.lab: https://rafadotlab.github.io/projects.html
+
 ## Repository
 
 ```
