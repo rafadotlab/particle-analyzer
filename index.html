@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Particle analyzer | My site</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <header class="site-header">
+    <a class="logo" href="/">My site</a>
+    <p class="back"><a href="/tools.html">&larr; Back to Tools</a></p>
+  </header>
+
+  <main class="content">
+    <h1>Particle analyzer</h1>
+    <p>
+      Counts and measures particles in SEM images (for example, gold nanoparticles on ITO):
+      number of particles, coverage, area, equivalent diameter and Feret diameter.
+      <strong>Your image never leaves your computer:</strong> the analysis runs in your browser, using Python through
+      <a href="https://pyodide.org" target="_blank" rel="noopener">Pyodide</a>.
+    </p>
+
+    <p id="status" class="status" role="status">Loading the Python environment (first visit can take ~20&nbsp;s)&hellip;</p>
+
+    <!-- 1. Image -->
+    <section class="card">
+      <h2>1. Image</h2>
+      <input type="file" id="file" accept=".tif,.tiff,.png,.jpg,.jpeg,.bmp" disabled>
+      <p id="image-info" class="hint">TIFF, PNG, JPG or BMP. Color images are converted to grayscale.</p>
+    </section>
+
+    <!-- 2. Parameters -->
+    <section class="card">
+      <h2>2. Parameters</h2>
+      <form id="params">
+        <fieldset>
+          <legend>Crop (pixels)</legend>
+          <p class="hint">Use <em>Bottom</em> to cut off the SEM information bar.</p>
+          <div class="grid">
+            <label>Top <input type="number" name="top" min="0" value="0"></label>
+            <label>Bottom <input type="number" name="bottom" min="1" value="1"></label>
+            <label>Left <input type="number" name="left" min="0" value="0"></label>
+            <label>Right <input type="number" name="right" min="1" value="1"></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Segmentation</legend>
+          <p class="hint">Splitting often leaves small touching particles joined. Check the outlines in the results.</p>
+          <div class="grid">
+            <label><input type="checkbox" name="use_filter" checked> Bilateral filter</label>
+            <label>Filter radius <input type="number" name="filter_radius" min="0.5" step="0.5" value="1"></label>
+            <label>Threshold min <input type="number" name="threshold_min" min="0" max="255" value="145"></label>
+            <label>Threshold max <input type="number" name="threshold_max" min="0" max="255" value="255"></label>
+            <label><input type="checkbox" name="split" checked> Split touching particles</label>
+            <label>Split sigma <input type="number" name="split_sigma" min="0.5" step="0.5" value="3.5"></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Scale and filtering</legend>
+          <div class="grid">
+            <label>Magnification
+              <select name="preset">
+                <option value="53">X5000 (53 px/&micro;m)</option>
+                <option value="106" selected>X10000 (106 px/&micro;m)</option>
+                <option value="160">X15000 (160 px/&micro;m)</option>
+                <option value="custom">Custom</option>
+              </select>
+            </label>
+            <label>Pixels per &micro;m <input type="number" name="px_per_um" min="0.001" step="any" value="106"></label>
+            <label>Min. particle area (&micro;m&sup2;) <input type="number" name="min_area_um2" min="0" step="any" value="0.0001"></label>
+            <label>Histogram of
+              <select name="hist_param">
+                <option value="equivalent_diameter_um">Equivalent diameter</option>
+                <option value="feret_diameter_max_um">Feret diameter</option>
+                <option value="area_um2">Area</option>
+              </select>
+            </label>
+            <label>Histogram bins <input type="number" name="bins" min="2" max="200" value="20"></label>
+          </div>
+        </fieldset>
+
+        <button type="submit" id="run" disabled>Analyze</button>
+      </form>
+    </section>
+
+    <!-- 3. Results -->
+    <section class="card" id="results" hidden>
+      <h2>3. Results</h2>
+      <dl id="summary" class="summary"></dl>
+
+      <h3>Selected particles</h3>
+      <p class="hint">Red outlines: particles kept after the minimum-area filter, drawn on the cropped image.</p>
+      <canvas id="overlay" class="image"></canvas>
+
+      <div class="charts">
+        <figure>
+          <figcaption>Gray levels of the image that is thresholded (red lines: threshold min and max)</figcaption>
+          <canvas id="hist-threshold" width="480" height="220"></canvas>
+        </figure>
+        <figure>
+          <figcaption id="hist-size-title">Particle size distribution</figcaption>
+          <canvas id="hist-size" width="480" height="220"></canvas>
+        </figure>
+      </div>
+
+      <h3>Particles <button type="button" id="download">Download CSV</button></h3>
+      <div class="table-wrap"><table id="table"></table></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>Open source (MIT) &middot; <a href="https://github.com/rafleflex/particle-analyzer">source code and Colab notebook</a></p>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.29.5/full/pyodide.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
