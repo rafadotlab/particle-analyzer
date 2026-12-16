@@ -38,6 +38,12 @@
       <strong>Your image never leaves your computer:</strong> the analysis runs in your browser, using Python through
       <a href="https://pyodide.org" target="_blank" rel="noopener">Pyodide</a>.
     </p>
+    <p>
+      Steps: crop &rarr; bilateral filter &rarr; threshold &rarr; split touching particles &rarr; measure and filter by area.
+      <a href="https://github.com/rafadotlab/particle-analyzer#how-the-analysis-works-analysispy" target="_blank" rel="noopener">What each step does and why</a>.
+      To see the image after each step, use the
+      <a href="https://colab.research.google.com/github/rafadotlab/particle-analyzer/blob/main/notebook/particle_analyzer.ipynb" target="_blank" rel="noopener">Colab notebook</a>, which runs the same code.
+    </p>
     </div>
 
     <p id="status" class="status" role="status">Loading the Python environment (first visit can take ~20&nbsp;s)&hellip;</p>
@@ -66,7 +72,12 @@
 
         <fieldset>
           <legend>Segmentation</legend>
-          <p class="hint">Splitting often leaves small touching particles joined. Check the outlines in the results.</p>
+          <p class="hint">
+            The bilateral filter smooths noise without blurring the particle edges.
+            Particles are the pixels between <em>Threshold min</em> and <em>max</em> (gold is brighter than ITO); use the gray-level histogram in the results to place them.
+            Splitting cuts touching particles where they narrow; a higher <em>Split sigma</em> gives fewer cuts.
+            It often leaves small touching particles joined, so check the outlines in the results.
+          </p>
           <div class="grid">
             <label><input type="checkbox" name="use_filter" checked> Bilateral filter</label>
             <label>Filter radius <input type="number" name="filter_radius" min="0.5" step="0.5" value="1"></label>
@@ -79,6 +90,11 @@
 
         <fieldset>
           <legend>Scale and filtering</legend>
+          <p class="hint">
+            For another magnification, type your own <em>Pixels per &micro;m</em>:
+            scale bar length in pixels / its length in &micro;m (e.g. 212&nbsp;px for 2&nbsp;&micro;m = 106).
+            Particles smaller than the minimum area are treated as noise and ignored.
+          </p>
           <div class="grid">
             <label>Magnification
               <select name="preset">
@@ -131,7 +147,7 @@
   </main>
 
   <footer class="footer">
-    <p>Made by Rafa &middot; hosted on GitHub Pages &middot; open source (MIT): <a href="https://github.com/rafadotlab/particle-analyzer">source code and Colab notebook</a></p>
+    <p>Made by Rafa &middot; hosted on GitHub Pages &middot; open source (MIT): <a href="https://github.com/rafadotlab/particle-analyzer">source code</a> &middot; <a href="https://colab.research.google.com/github/rafadotlab/particle-analyzer/blob/main/notebook/particle_analyzer.ipynb">Colab notebook</a></p>
   </footer>
 
   <script src="https://cdn.jsdelivr.net/pyodide/v0.29.5/full/pyodide.js"></script>
