@@ -2,7 +2,7 @@
 // like the notebook. Nothing is uploaded anywhere: the image is read and analyzed on the visitor's computer.
 
 // Version of the tool's files: keep it equal to the ?v= in index.html (see the note there).
-const VERSION = "5";
+const VERSION = "6";
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $("status");
@@ -14,6 +14,7 @@ let imageLoaded = false;
 let busy = false;
 const done = new Set();   // steps whose result is shown and up to date
 let keptRows = [], columns = [];
+let lastHist = null;      // arguments of the step 8 chart, to draw it again at a higher resolution for saving
 let imageName = "image";
 
 // Lets the browser repaint (e.g. show "Running...") before Python blocks the page.
@@ -64,6 +65,8 @@ function updateBoxes() {
   });
   $("box-save").classList.toggle("locked", !done.has("area"));
   $("download").disabled = !done.has("area") || busy;
+  $("download-image").disabled = !done.has("area") || busy;
+  $("download-hist").disabled = !done.has("histogram") || busy;
   $("run-all").disabled = !imageLoaded || busy;
 }
 
@@ -180,7 +183,8 @@ function render(step, box, out, params) {
   if (step === "particles") result.textContent = `Particles found: ${out.count}`;
   if (step === "area") renderStatistics(box, out, params);
   if (step === "histogram") {
-    drawBars(box.querySelector("canvas.hist"), out.counts, out.edges, PARAM_LABELS[params.hist_param]);
+    lastHist = { counts: out.counts, edges: out.edges, label: PARAM_LABELS[params.hist_param], param: params.hist_param };
+    drawBars(box.querySelector("canvas.hist"), out.counts, out.edges, lastHist.label);
   }
   box.querySelector(".output").hidden = false;
 }
@@ -233,14 +237,21 @@ function drawImage(canvas, out) {
 }
 
 // Simple bar chart. counts: n values, edges: n+1 bin edges, markers: x positions drawn as red lines.
-function drawBars(canvas, counts, edges, xLabel, markers = [], logScale = false) {
+// scale > 1 draws the same chart on a canvas that many times larger (sharper when saved); background
+// fills it (e.g. white) instead of leaving it transparent.
+function drawBars(canvas, counts, edges, xLabel, markers = [], logScale = false, scale = 1, background = null) {
   const raw = counts;
   if (logScale) counts = counts.map((c) => Math.log10(1 + c));
   const ctx = canvas.getContext("2d");
-  const W = canvas.width, H = canvas.height;
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  const W = canvas.width / scale, H = canvas.height / scale;
   const pad = { left: 44, right: 12, top: 10, bottom: 36 };
   const plotW = W - pad.left - pad.right, plotH = H - pad.top - pad.bottom;
   ctx.clearRect(0, 0, W, H);
+  if (background) {
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, W, H);
+  }
   ctx.font = "11px system-ui, sans-serif";
   ctx.fillStyle = "#555";
 
@@ -275,7 +286,10 @@ function drawBars(canvas, counts, edges, xLabel, markers = [], logScale = false)
   ctx.fillStyle = "#555";
   const tick = (v) => (Math.abs(v) >= 100 ? v.toFixed(0) : Number(v.toPrecision(3)).toString());
   ctx.textAlign = "center";
-  for (const v of [xMin, (xMin + xMax) / 2, xMax]) ctx.fillText(tick(v), x(v), pad.top + plotH + 14);
+  for (const v of [xMin, (xMin + xMax) / 2]) ctx.fillText(tick(v), x(v), pad.top + plotH + 14);
+  ctx.textAlign = "right";   // the last value ends at the axis end instead of past the canvas edge
+  ctx.fillText(tick(xMax), x(xMax), pad.top + plotH + 14);
+  ctx.textAlign = "center";
   ctx.fillText(xLabel, pad.left + plotW / 2, H - 6);
   ctx.textAlign = "right";
   ctx.fillText(String(Math.max(...raw)), pad.left - 4, pad.top + 8);
@@ -283,13 +297,32 @@ function drawBars(canvas, counts, edges, xLabel, markers = [], logScale = false)
 }
 
 // ---------- 9. Save ----------
-$("download").addEventListener("click", () => {
-  const csv = [columns.join(",")].concat(keptRows.map((r) => columns.map((c) => r[c]).join(","))).join("\n");
+function saveBlob(blob, filename) {
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-  link.download = `${imageName}_particles.csv`;
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+$("download").addEventListener("click", () => {
+  const csv = [columns.join(",")].concat(keptRows.map((r) => columns.map((c) => r[c]).join(","))).join("\n");
+  saveBlob(new Blob([csv], { type: "text/csv" }), `${imageName}_particles.csv`);
+});
+
+// the step 7 canvas already holds the outlined image at full resolution
+$("download-image").addEventListener("click", () => {
+  const canvas = stepBoxes[steps.indexOf("area")].querySelector("canvas.image");
+  canvas.toBlob((blob) => saveBlob(blob, `${imageName}_particles.png`), "image/png");
+});
+
+// the chart is drawn again 3x larger on a white background, so it stays sharp in documents
+$("download-hist").addEventListener("click", () => {
+  const shown = stepBoxes[steps.indexOf("histogram")].querySelector("canvas.hist");
+  const scale = 3;
+  const canvas = Object.assign(document.createElement("canvas"), { width: shown.width * scale, height: shown.height * scale });
+  drawBars(canvas, lastHist.counts, lastHist.edges, lastHist.label, [], false, scale, "#fff");
+  canvas.toBlob((blob) => saveBlob(blob, `${imageName}_histogram_${lastHist.param}.png`), "image/png");
 });
 
 updateBoxes();

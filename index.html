@@ -8,7 +8,7 @@
        ?v= is the version of the tool's files: change it here AND in VERSION in app.js on every update,
        so a browser never mixes a cached old file with a new one. -->
   <link rel="stylesheet" href="/css/style.css">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 
@@ -181,8 +181,13 @@
 
     <section class="card calc step locked" id="box-save">
       <h2>9. Save</h2>
-      <p class="hint">The table of the kept particles (step 7) as CSV.</p>
-      <button type="button" id="download" disabled>Download CSV</button>
+      <p class="hint">Download the results: the table of the kept particles and the outlined image (step 7), and the histogram (step 8).
+        Images are saved as PNG; the outlined image keeps the full resolution of the cropped image.</p>
+      <p class="downloads">
+        <button type="button" id="download" disabled>Table (CSV)</button>
+        <button type="button" id="download-image" disabled>Outlined image (PNG)</button>
+        <button type="button" id="download-hist" disabled>Histogram (PNG)</button>
+      </p>
     </section>
   </main>
 
@@ -191,6 +196,6 @@
   </footer>
 
   <script src="https://cdn.jsdelivr.net/pyodide/v0.29.5/full/pyodide.js"></script>
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>
