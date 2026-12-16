@@ -54,6 +54,7 @@ a table with one row per particle (downloadable as CSV); histograms; and the ima
 - The threshold histogram showed the original image instead of the filtered, cropped image that is actually thresholded.
 - Outlines were drawn on the uncropped image. They are now drawn on the cropped image.
 - The duplicated analysis cell was merged; scale presets replace the hard-coded `1/106`.
+- The notebook keeps the original step-by-step workflow (image, crop, filter, threshold, split, particles, area filter, histogram): each step has its own cell, its own parameters and shows the image it produces, so you can re-run from the step you change.
 
 ## License
 
