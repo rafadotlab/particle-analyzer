@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Particle analyzer | rafa.lab</title>
+  <!-- the main site's theme first, then the tool's own pieces -->
+  <link rel="stylesheet" href="/css/style.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -12,28 +14,40 @@
     <a class="logo" href="/">rafa.lab</a>
   </header>
 
+  <!-- MENU: same as on the main site, with Tools active -->
+  <nav class="menu">
+    <ul>
+      <li><a href="/index.html">Home</a></li>
+      <li><a href="/tools.html" class="active">Tools</a></li>
+      <li><a href="/about.html">About</a></li>
+      <li><a href="/contact.html">Contact</a></li>
+    </ul>
+  </nav>
+
   <main class="content">
     <!-- TRAIL: same as the calculators on the main site -->
     <p class="breadcrumb"><a href="/tools.html">Tools</a> › Particle analyzer</p>
-    <h1>Particle analyzer</h1>
+    <div class="calc intro">
+    <h2>Particle analyzer</h2>
     <p>
       Counts and measures particles in SEM images (for example, gold nanoparticles on ITO):
       number of particles, coverage, area, equivalent diameter and Feret diameter.
       <strong>Your image never leaves your computer:</strong> the analysis runs in your browser, using Python through
       <a href="https://pyodide.org" target="_blank" rel="noopener">Pyodide</a>.
     </p>
+    </div>
 
     <p id="status" class="status" role="status">Loading the Python environment (first visit can take ~20&nbsp;s)&hellip;</p>
 
     <!-- 1. Image -->
-    <section class="card">
+    <section class="card calc">
       <h2>1. Image</h2>
       <input type="file" id="file" accept=".tif,.tiff,.png,.jpg,.jpeg,.bmp" disabled>
       <p id="image-info" class="hint">TIFF, PNG, JPG or BMP. Color images are converted to grayscale.</p>
     </section>
 
     <!-- 2. Parameters -->
-    <section class="card">
+    <section class="card calc">
       <h2>2. Parameters</h2>
       <form id="params">
         <fieldset>
@@ -89,7 +103,7 @@
     </section>
 
     <!-- 3. Results -->
-    <section class="card" id="results" hidden>
+    <section class="card calc" id="results" hidden>
       <h2>3. Results</h2>
       <dl id="summary" class="summary"></dl>
 
@@ -114,7 +128,7 @@
   </main>
 
   <footer class="footer">
-    <p>Open source (MIT) &middot; <a href="https://github.com/rafadotlab/particle-analyzer">source code and Colab notebook</a></p>
+    <p>Made by Rafa &middot; hosted on GitHub Pages &middot; open source (MIT): <a href="https://github.com/rafadotlab/particle-analyzer">source code and Colab notebook</a></p>
   </footer>
 
   <script src="https://cdn.jsdelivr.net/pyodide/v0.29.5/full/pyodide.js"></script>
