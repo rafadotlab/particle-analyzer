@@ -23,6 +23,8 @@ h3 button { font-size: 13px; padding: 4px 10px; margin-left: 8px; vertical-align
 .summary dt { color: #555; }
 .summary dd { margin: 0; font-weight: 600; }
 
+.steps { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 6px; }
+.card.calc .steps button[aria-pressed="true"] { border-style: inset; font-weight: 600; }
 canvas.image { max-width: 100%; height: auto; border: 1px solid #e5e5e5; image-rendering: pixelated; }
 
 .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin: 16px 0; }

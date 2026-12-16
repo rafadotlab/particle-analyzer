@@ -283,8 +283,9 @@ def analyze(
         "overlay": outline_rgba(cropped, label_image, kept_labels),
         "threshold_hist": threshold_hist,
         "size_hist": size_hist,
-        # arrays for notebooks (not used by the web page)
+        # the image after each step (analyze_loaded sends them to the web page as flat arrays)
         "cropped": cropped,
+        "filtered": to_threshold,
         "binary": binary,
         "selected": selected,
         "label_image": label_image,
@@ -313,6 +314,12 @@ def analyze_loaded(params):
     if hasattr(params, "to_py"):
         params = params.to_py()
     result = analyze(_loaded["image"], **dict(params))
-    for key in ("cropped", "binary", "selected", "label_image"):
-        result.pop(key)
+    # the image after each step, as flat 8-bit gray arrays (0/255 for the masks) for the page to draw
+    result["steps"] = {
+        "cropped": result.pop("cropped").ravel(),
+        "filtered": result.pop("filtered").ravel(),
+        "binary": result.pop("binary").ravel(),
+        "selected": (result.pop("selected") > 0).astype(np.uint8).ravel() * 255,
+    }
+    result.pop("label_image")
     return result

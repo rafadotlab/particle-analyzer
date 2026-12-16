@@ -41,8 +41,9 @@
     <p>
       Steps: crop &rarr; bilateral filter &rarr; threshold &rarr; split touching particles &rarr; measure and filter by area.
       <a href="https://github.com/rafadotlab/particle-analyzer#how-the-analysis-works-analysispy" target="_blank" rel="noopener">What each step does and why</a>.
-      To see the image after each step, use the
-      <a href="https://colab.research.google.com/github/rafadotlab/particle-analyzer/blob/main/notebook/particle_analyzer.ipynb" target="_blank" rel="noopener">Colab notebook</a>, which runs the same code.
+      The results show the image after each step. The
+      <a href="https://colab.research.google.com/github/rafadotlab/particle-analyzer/blob/main/notebook/particle_analyzer.ipynb" target="_blank" rel="noopener">Colab notebook</a>
+      runs the same code one step at a time.
     </p>
     </div>
 
@@ -126,9 +127,16 @@
       <h2>3. Results</h2>
       <dl id="summary" class="summary"></dl>
 
-      <h3>Selected particles</h3>
-      <p class="hint">Red outlines: particles kept after the minimum-area filter, drawn on the cropped image.</p>
-      <canvas id="overlay" class="image"></canvas>
+      <h3>Image after each step</h3>
+      <div class="steps" role="group" aria-label="Image after each step">
+        <button type="button" data-step="cropped">Crop</button>
+        <button type="button" data-step="filtered">Filter</button>
+        <button type="button" data-step="binary">Threshold</button>
+        <button type="button" data-step="selected">Split</button>
+        <button type="button" data-step="overlay">Particles</button>
+      </div>
+      <p class="hint" id="step-hint"></p>
+      <canvas id="step-image" class="image"></canvas>
 
       <div class="charts">
         <figure>

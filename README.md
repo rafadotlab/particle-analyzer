@@ -4,7 +4,7 @@ Counts and measures particles in SEM images (for example, gold nanoparticles on 
 number of particles, total and relative coverage, area, equivalent diameter and Feret diameter.
 
 - **Notebook (Google Colab):** [open the notebook](https://colab.research.google.com/github/rafadotlab/particle-analyzer/blob/main/notebook/particle_analyzer.ipynb), step by step, with the image after each treatment.
-- **Web page:** https://rafadotlab.github.io/particle-analyzer/, the whole analysis in one click. The image is analyzed on your computer (Python running in the browser via [Pyodide](https://pyodide.org)); it is not uploaded anywhere.
+- **Web page:** https://rafadotlab.github.io/particle-analyzer/, the whole analysis in one click, with the image after each step. The image is analyzed on your computer (Python running in the browser via [Pyodide](https://pyodide.org)); it is not uploaded anywhere.
 
 Both use the same code, [`analysis.py`](analysis.py), so they give the same results.
 

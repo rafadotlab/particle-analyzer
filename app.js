@@ -147,12 +147,10 @@ function render(result, params) {
     $("summary").lastElementChild.textContent = value;
   }
 
-  // image with particle outlines
-  const canvas = $("overlay");
-  canvas.width = s.width_px;
-  canvas.height = s.height_px;
-  const pixels = new Uint8ClampedArray(result.overlay.buffer, result.overlay.byteOffset, result.overlay.byteLength);
-  canvas.getContext("2d").putImageData(new ImageData(pixels, s.width_px, s.height_px), 0, 0);
+  // image after each step; the last step (outlines) is shown first
+  lastImages = { ...result.steps, overlay: result.overlay, width: s.width_px, height: s.height_px };
+  lastParams = params;
+  showStep(selectedStep);
 
   // charts
   const t = result.threshold_hist;
@@ -174,6 +172,52 @@ function render(result, params) {
   $("table").dataset.columns = cols.join(",");
 
   $("results").hidden = false;
+}
+
+// ---------- Image after each step ----------
+let lastImages = null;       // gray images of each step + the RGBA outline image
+let lastParams = null;
+let selectedStep = "overlay";
+
+const STEP_HINTS = {
+  cropped: () => "Cropped image: the region that is analyzed.",
+  filtered: (p) => p.use_filter
+    ? `Bilateral filter (radius ${p.filter_radius} px): noise smoothed, particle edges kept.`
+    : "Filter off: the cropped image is thresholded directly.",
+  binary: (p) => `Threshold: white pixels have gray levels from ${p.threshold_min} to ${p.threshold_max}.`,
+  selected: (p) => p.split
+    ? `Touching particles split (sigma ${p.split_sigma}): look for thin black cuts between particles.`
+    : "Split off: the threshold mask is used as it is.",
+  overlay: (p) => `Red outlines: particles kept after the minimum-area filter (> ${p.min_area_um2} µm²), drawn on the cropped image.`,
+};
+
+function showStep(step) {
+  selectedStep = step;
+  for (const b of document.querySelectorAll(".steps button")) {
+    b.setAttribute("aria-pressed", String(b.dataset.step === step));
+  }
+  if (!lastImages) return;
+  const { width, height } = lastImages;
+  const src = lastImages[step];
+  let rgba;
+  if (step === "overlay") {
+    rgba = new Uint8ClampedArray(src.buffer, src.byteOffset, src.byteLength);
+  } else {
+    rgba = new Uint8ClampedArray(width * height * 4);
+    for (let i = 0, j = 0; i < src.length; i++, j += 4) {
+      rgba[j] = rgba[j + 1] = rgba[j + 2] = src[i];
+      rgba[j + 3] = 255;
+    }
+  }
+  const canvas = $("step-image");
+  canvas.width = width;
+  canvas.height = height;
+  canvas.getContext("2d").putImageData(new ImageData(rgba, width, height), 0, 0);
+  $("step-hint").textContent = STEP_HINTS[step](lastParams);
+}
+
+for (const b of document.querySelectorAll(".steps button")) {
+  b.addEventListener("click", () => showStep(b.dataset.step));
 }
 
 // Simple bar chart. counts: n values, edges: n+1 bin edges, markers: x positions drawn as red lines.
