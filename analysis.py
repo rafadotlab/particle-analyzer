@@ -46,7 +46,11 @@ def load_image_array(data):
     Color is converted with the ITU-R 601 luma weights (the usual grayscale conversion),
     16-bit images are divided by 256. Other types (32-bit, float) are stretched to 0-255.
     """
-    with Image.open(io.BytesIO(bytes(data))) as im:
+    try:
+        im = Image.open(io.BytesIO(bytes(data)))
+    except Image.UnidentifiedImageError:
+        raise ValueError("this file is not an image that can be read (use TIFF, PNG, JPG or BMP)") from None
+    with im:
         im.seek(0)  # first page of multi-page TIFFs
         if im.mode not in ("L", "I;16", "I;16B", "I;16L", "I", "F"):
             im = im.convert("L")
@@ -309,6 +313,7 @@ def analyze(
 # Each step reads the result of the previous one from _state and stores its own.
 # ---------------------------------------------------------------------------
 STEPS = ("crop", "filter", "threshold", "split", "particles", "area", "histogram")
+MAX_WEB_FILTER_RADIUS = 5  # px; the filter time grows with the radius squared
 _state = {}
 
 
@@ -325,6 +330,11 @@ def _gray(img):
             "height": int(img.shape[0]), "width": int(img.shape[1])}
 
 
+def _outlined(gray, rgba, **extra):
+    """An outlined image for the page (flat RGBA pixels and its size), plus other results."""
+    return {"rgba": rgba, "height": int(gray.shape[0]), "width": int(gray.shape[1]), **extra}
+
+
 def load_image(data):
     """Called by the page with the file bytes. Returns the image to show and its size."""
     img, note = load_image_array(_to_py(data))
@@ -337,6 +347,8 @@ def load_image(data):
 
 def run_step(step, params):
     """Run one step (one of STEPS) with the values of its box on the page."""
+    if step not in STEPS:
+        raise ValueError(f"unknown step: {step}")
     p = dict(_to_py(params))
     needs = {"crop": "image", "filter": "cropped", "threshold": "filtered", "split": "binary",
              "particles": "selected", "area": "rows", "histogram": "kept"}[step]
@@ -353,6 +365,8 @@ def run_step(step, params):
         s["cropped"] = crop(s["image"], p["top"], p["bottom"], p["left"], p["right"])
         return _gray(s["cropped"])
     if step == "filter":
+        if p["use_filter"] and float(p["filter_radius"]) > MAX_WEB_FILTER_RADIUS:
+            raise ValueError(f"use a filter radius up to {MAX_WEB_FILTER_RADIUS} px (larger ones are too slow in the browser)")
         s["filtered"] = bilateral_filter(s["cropped"], p["filter_radius"]) if p["use_filter"] else s["cropped"]
         return _gray(s["filtered"])
     if step == "threshold":
@@ -366,22 +380,18 @@ def run_step(step, params):
     if step == "particles":
         label_image, rows, _, labels = measure_particles(s["selected"], p["px_per_um"], 0)
         s.update(label_image=label_image, rows=rows, px_per_um=float(p["px_per_um"]))
-        out = _gray(s["cropped"])
-        out.update(rgba=outline_rgba(s["cropped"], label_image, labels), count=len(rows))
-        return out
+        return _outlined(s["cropped"], outline_rgba(s["cropped"], label_image, labels), count=len(rows))
     if step == "area":
         kept = filter_by_area(s["rows"], p["min_area_um2"])
         kept_set = {r["label"] for r in kept}
         removed = [r["label"] for r in s["rows"] if r["label"] not in kept_set]
         s["kept"] = kept
-        out = _gray(s["cropped"])
-        out.update(
-            rgba=outline_rgba(s["cropped"], s["label_image"], sorted(kept_set), removed),
+        return _outlined(
+            s["cropped"],
+            outline_rgba(s["cropped"], s["label_image"], sorted(kept_set), removed),
             summary=summarize(kept, len(s["rows"]), s["cropped"].shape, s["px_per_um"]),
             columns=COLUMNS,
             rows=kept,
         )
-        return out
-    if step == "histogram":
-        return size_histogram(s["kept"], p["hist_param"], p["bins"])
-    raise ValueError(f"unknown step: {step}")
+    # step == "histogram"
+    return size_histogram(s["kept"], p["hist_param"], p["bins"])

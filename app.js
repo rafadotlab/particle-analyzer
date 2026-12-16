@@ -2,7 +2,7 @@
 // like the notebook. Nothing is uploaded anywhere: the image is read and analyzed on the visitor's computer.
 
 // Version of the tool's files: keep it equal to the ?v= in index.html (see the note there).
-const VERSION = "7";
+const VERSION = "8";
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $("status");
@@ -10,6 +10,7 @@ const stepBoxes = [...document.querySelectorAll("section.step[data-step]")];
 const steps = stepBoxes.map((box) => box.dataset.step);   // same names as analysis.STEPS
 
 let analysis = null;      // the analysis.py module, once Python is ready
+let pythonReady = false;
 let imageLoaded = false;
 let busy = false;
 const done = new Set();   // steps whose result is shown and up to date
@@ -42,13 +43,15 @@ async function init() {
   try {
     const pyodide = await loadPyodide();
     await pyodide.loadPackage(["numpy", "scipy", "scikit-image", "pillow"]);
-    const code = await (await fetch(`analysis.py?v=${VERSION}`)).text();
+    const response = await fetch(`analysis.py?v=${VERSION}`);
+    if (!response.ok) throw new Error(`could not download analysis.py (HTTP ${response.status})`);
+    const code = await response.text();
     pyodide.FS.writeFile("analysis.py", code);
     analysis = pyodide.pyimport("analysis");
     if (!analysis.run_step) throw new Error("old version of analysis.py: reload the page");
     window.pyodide = pyodide;
-    $("file").disabled = false;
-    $("load-example").disabled = false;
+    pythonReady = true;
+    updateBoxes();
     setStatus("Ready. Choose an image to start.", "ok");
   } catch (err) {
     console.error(err);
@@ -69,6 +72,9 @@ function updateBoxes() {
   $("download-image").disabled = !done.has("area") || busy;
   $("download-hist").disabled = !done.has("histogram") || busy;
   $("run-all").disabled = !imageLoaded || busy;
+  // no new image while steps are running (the next step would find the new image's empty state)
+  $("file").disabled = !pythonReady || busy;
+  $("load-example").disabled = !pythonReady || busy;
 }
 
 function readParams(box) {
@@ -93,7 +99,13 @@ async function runFrom(index, all = false) {
       setStatus(`Running: ${box.querySelector("h2").textContent}...`);
       await nextFrame();
       try {
-        const out = toJs(analysis.run_step(steps[j], window.pyodide.toPy(params)));
+        const pyParams = window.pyodide.toPy(params);
+        let out;
+        try {
+          out = toJs(analysis.run_step(steps[j], pyParams));
+        } finally {
+          pyParams.destroy();   // free the Python copy of the parameters
+        }
         render(steps[j], box, out, params);
         done.add(steps[j]);
       } catch (err) {
@@ -145,6 +157,9 @@ async function loadImage(bytes, name) {
     console.error(err);
     imageLoaded = false;
     done.clear();
+    // hide the previous image and its results, which no longer match the boxes
+    $("box-image").querySelector(".output").hidden = true;
+    for (const box of stepBoxes) box.querySelector(".output").hidden = true;
     setStatus("Could not read this image: " + shortError(err), "error");
   }
   updateBoxes();
@@ -172,17 +187,23 @@ const EXAMPLE = {
 };
 
 $("load-example").addEventListener("click", async () => {
+  busy = true;   // the example's download takes a moment: keep the other buttons off meanwhile
+  updateBoxes();
   setStatus("Downloading the example image...");
+  let bytes;
   try {
     const response = await fetch(`${EXAMPLE.file}?v=${VERSION}`);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if (!(await loadImage(bytes, EXAMPLE.file.split("/").pop()))) return;
+    bytes = new Uint8Array(await response.arrayBuffer());
   } catch (err) {
     console.error(err);
     setStatus("Could not download the example image: " + shortError(err), "error");
     return;
+  } finally {
+    busy = false;
+    updateBoxes();
   }
+  if (!(await loadImage(bytes, EXAMPLE.file.split("/").pop()))) return;
   $("file").value = "";
   for (const box of stepBoxes) {
     for (const [field, value] of Object.entries(EXAMPLE.params[box.dataset.step] || {})) {

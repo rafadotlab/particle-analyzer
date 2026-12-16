@@ -8,7 +8,8 @@
        ?v= is the version of the tool's files: change it here AND in VERSION in app.js on every update,
        so a browser never mixes a cached old file with a new one. -->
   <link rel="stylesheet" href="/css/style.css">
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="icon" href="/img/logo-r.svg" type="image/svg+xml">
 </head>
 <body>
 
@@ -83,10 +84,11 @@
 
     <section class="card calc step locked" data-step="filter">
       <h2>3. Bilateral filter</h2>
-      <p class="hint">Smooths noise without blurring the particle edges, which gives a cleaner threshold. Turn it off to threshold the cropped image directly.</p>
+      <p class="hint">Smooths noise without blurring the particle edges, which gives a cleaner threshold. Turn it off to threshold the cropped image directly.
+        A radius of 1–2&nbsp;px is usually enough; larger radii (up to 5) take much longer.</p>
       <div class="grid">
         <label><input type="checkbox" name="use_filter" checked> Use the filter</label>
-        <label>Filter radius (px) <input type="number" name="filter_radius" min="0.5" step="0.5" value="1"></label>
+        <label>Filter radius (px) <input type="number" name="filter_radius" min="0.5" max="5" step="0.5" value="1"></label>
       </div>
       <button type="button" class="apply">Apply</button>
       <div class="output" hidden>
@@ -198,6 +200,6 @@
   </footer>
 
   <script src="https://cdn.jsdelivr.net/pyodide/v0.29.5/full/pyodide.js"></script>
-  <script src="app.js?v=7"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

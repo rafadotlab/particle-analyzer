@@ -1,27 +1,31 @@
-/* The tool's own pieces. The page frame and windows come from the main site's /css/style.css. */
-.status { background: #f5f7fa; border-left: 4px solid #0066cc; padding: 8px 12px; }
+/* The tool's own pieces. The page frame, menu and window boxes (.calc) come from the main site's
+   /css/style.css; this file adds the step boxes in the same early-2000s look. */
+
+/* ---------- Status line ---------- */
+.status { background: #f4f4f0; border-left: 4px solid #2c4a26; padding: 8px 12px; font-size: 13px; }
 .status.error { border-left-color: #c62828; background: #fdecea; }
 .status.ok { border-left-color: #2e7d32; }
 
-.hint { color: #666; font-size: 14px; margin: 4px 0; }
+.hint { color: #555; font-size: 12px; margin: 4px 0; }
+
+/* ---------- Boxes ---------- */
+.card.calc, .intro.calc { margin: 0 0 16px; }
+.card.calc h2 { font-family: "Trebuchet MS", Verdana, sans-serif; }
 
 /* parameter inputs in a responsive grid */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 16px; }
-.grid label { display: flex; flex-direction: column; font-size: 14px; }
+.grid label { display: flex; flex-direction: column; font-size: 12px; }
 .grid label:has(input[type="checkbox"]) { flex-direction: row; align-items: center; gap: 6px; }
 input, select, button { font: inherit; font-size: 14px; }
+.calc .grid input[type="number"], .calc .grid select { width: 100%; box-sizing: border-box; }
 
-button {
-  background: #0066cc; color: #fff; border: none; border-radius: 4px;
-  padding: 8px 18px; cursor: pointer;
+/* classic grey bevelled buttons */
+button, .card.calc button {
+  background: #d4d0c8; color: #000; border: 2px outset #f0eee8; border-radius: 0;
+  padding: 4px 18px; font-size: 13px; cursor: pointer;
 }
-button:disabled { background: #9bb8d6; cursor: wait; }
-h3 button { font-size: 13px; padding: 4px 10px; margin-left: 8px; vertical-align: middle; }
-
-/* ---------- Results ---------- */
-.summary { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0 0 16px; }
-.summary dt { color: #555; }
-.summary dd { margin: 0; font-weight: 600; }
+button:active { border-style: inset; }
+button:disabled, .card.calc button:disabled { color: #888; border-style: outset; cursor: not-allowed; }
 
 /* ---------- Step boxes ---------- */
 .step.locked { opacity: 0.5; }
@@ -30,36 +34,20 @@ h3 button { font-size: 13px; padding: 4px 10px; margin-left: 8px; vertical-align
 .step .grid { margin: 0 0 10px; }
 .step .output { margin-top: 12px; }
 .step .result { font-weight: 600; margin: 0 0 6px; }
+.example { margin: 8px 0 4px; }
+.downloads { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ---------- Results ---------- */
+canvas.image { max-width: 100%; height: auto; border: 2px inset #ddd; image-rendering: pixelated; }
 .chart { margin: 0 0 12px; }
 .chart figcaption { font-size: 12px; color: #555; margin-bottom: 4px; }
 .step canvas.hist { width: 100%; max-width: 480px; height: auto; border: 2px inset #ddd; }
-.step .summary { margin: 12px 0; }
-.downloads { display: flex; flex-wrap: wrap; gap: 6px; }
-.example { margin: 8px 0 4px; }
-canvas.image { max-width: 100%; height: auto; border: 1px solid #e5e5e5; image-rendering: pixelated; }
 
+.summary { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 12px 0; }
+.summary dt { color: #333; }
+.summary dd { margin: 0; font-weight: 600; }
 
-.table-wrap { max-height: 360px; overflow: auto; border: 1px solid #e5e5e5; }
+.table-wrap { max-height: 360px; overflow: auto; border: 2px inset #ddd; }
 table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
 th, td { padding: 4px 10px; text-align: right; border-bottom: 1px solid #f0f0f0; }
-th { position: sticky; top: 0; background: #fafafa; }
-
-/* ---------- Early-2000s theme for the tool ---------- */
-.card.calc { margin: 0 0 16px; }
-.intro.calc { margin: 0 0 16px; }
-.card.calc h2 { font-family: "Trebuchet MS", Verdana, sans-serif; }
-.card.calc h3 { font-size: 14px; color: #2c4a26; }
-.status { border-left-color: #2c4a26; background: #f4f4f0; font-size: 13px; }
-.hint { color: #555; font-size: 12px; }
-.grid label { font-size: 12px; }
-.calc .grid input[type="number"], .calc .grid select { width: 100%; box-sizing: border-box; }
-.calc fieldset { margin: 0 0 12px; }
-button, .card.calc button {
-  background: #d4d0c8; color: #000; border: 2px outset #f0eee8; border-radius: 0;
-  padding: 4px 18px; font-size: 13px; cursor: pointer;
-}
-button:active { border-style: inset; }
-button:disabled { background: #d4d0c8; color: #888; cursor: wait; }
-canvas.image, .table-wrap { border: 2px inset #ddd; }
-th { background: #d4d0c8; }
-.summary dt { color: #333; }
+th { position: sticky; top: 0; background: #d4d0c8; }
