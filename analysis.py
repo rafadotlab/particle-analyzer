@@ -1,13 +1,14 @@
 """Particle analysis for SEM images (e.g. gold nanoparticles on ITO).
 
-Pipeline:
-    1. load the image as 8-bit grayscale
-    2. crop (e.g. to remove the SEM information bar)
-    3. optional bilateral filter (noise reduction that keeps edges)
-    4. threshold: pixels between threshold_min and threshold_max are particles
-    5. optional watershed split of touching particles
-    6. measure each particle, convert pixels to micrometers, drop particles below a minimum area
-    7. summary statistics, histograms and an outline image for checking the result
+Pipeline (one function per step, so a notebook can show the image after each one):
+    1. load_image_array        8-bit grayscale, so the gray-level thresholds mean the same for every image
+    2. crop                    remove the SEM information bar and edges that should not be counted
+    3. bilateral_filter        reduce noise without blurring the particle edges (optional)
+    4. threshold               particles are the pixels in a gray-level range (Au is brighter than ITO)
+    5. split_touching_objects  distance-transform watershed to cut touching particles (optional)
+    6. measure_particles       label each particle, measure it in micrometers, drop tiny noise specks
+    7. summarize               count, coverage, mean and standard deviation of the sizes
+analyze() runs all the steps at once (used by the web page).
 
 Only numpy, scipy, scikit-image and Pillow are used, so the same file runs in
 Google Colab / Jupyter and in the browser (Pyodide).
@@ -42,7 +43,7 @@ COLUMNS = [
 def load_image_array(data):
     """Read image bytes (TIFF, PNG, JPG, BMP...) and return an 8-bit grayscale array.
 
-    Matches cv2.imread(path, 0): color is converted with the ITU-R 601 luma weights,
+    Color is converted with the ITU-R 601 luma weights (the usual grayscale conversion),
     16-bit images are divided by 256. Other types (32-bit, float) are stretched to 0-255.
     """
     with Image.open(io.BytesIO(bytes(data))) as im:
@@ -84,8 +85,9 @@ def crop(img, top, bottom, left, right):
 def bilateral_filter(img, radius=1.0, range_sigma=50.0):
     """Edge-preserving smoothing: each pixel becomes a weighted mean of its neighbors,
     weighted by distance (spatial sigma = radius, in px) and by gray-level difference
-    (range_sigma). Follows SimpleITK's Bilateral filter (ITK BilateralImageFilter with its
-    defaults), which the original notebook used via napari-simpleitk-image-processing.
+    (range_sigma). Pixels across an edge differ a lot in gray level, so they barely mix:
+    noise is smoothed but the particle outlines stay sharp, which gives a cleaner threshold.
+    Follows SimpleITK's Bilateral filter (ITK BilateralImageFilter with its defaults).
     """
     radius = float(radius)
     if radius <= 0:
@@ -115,8 +117,7 @@ def bilateral_filter(img, radius=1.0, range_sigma=50.0):
 
 
 def threshold(img, threshold_min, threshold_max):
-    """Binary mask (0/255) of pixels with threshold_min <= value <= threshold_max,
-    like cv2.inRange."""
+    """Binary mask (0/255) of pixels with threshold_min <= value <= threshold_max."""
     tmin, tmax = int(threshold_min), int(threshold_max)
     if not (0 <= tmin <= tmax <= 255):
         raise ValueError("thresholds must satisfy 0 <= min <= max <= 255")
@@ -126,8 +127,10 @@ def threshold(img, threshold_min, threshold_max):
 def split_touching_objects(binary, sigma=3.5):
     """Separate touching particles with a distance-transform watershed.
 
-    Same algorithm as split_touching_objects in
-    napari-segment-blobs-and-things-with-membranes (used in the original notebook).
+    The distance to the background peaks at each particle center and dips where two
+    particles touch; the watershed grows one region per peak and cuts along the dips.
+    sigma smooths the distance map: higher values merge nearby peaks (fewer cuts).
+    Same algorithm as split_touching_objects in napari-segment-blobs-and-things-with-membranes.
     Returns a boolean mask with thin cuts between touching particles.
     """
     binary = np.asarray(binary) > 0
@@ -139,11 +142,11 @@ def split_touching_objects(binary, sigma=3.5):
     mask[tuple(coords.T)] = True
     markers = measure.label(mask)
     labels = segmentation.watershed(-blurred_distance, markers, mask=binary)
-    # keep the original outline, but cut where two watershed regions meet
+    # keep the particle outlines, but cut where two watershed regions meet
     edges = sobel(labels)
     edges2 = sobel(binary.astype(np.float64))
     almost = np.logical_not(np.logical_xor(edges != 0, edges2 != 0)) & binary
-    return morphology.binary_opening(almost)
+    return morphology.opening(almost)  # same result as the deprecated binary_opening
 
 
 # ---------------------------------------------------------------------------
@@ -160,8 +163,14 @@ def _mean_std(values):
 def measure_particles(selected, px_per_um, min_area_um2=0.0):
     """Label the particles in a binary mask and measure them in micrometers.
 
-    Returns (label_image, rows, kept_labels). Each row keeps its particle's label,
-    so filtering the table and drawing the outlines always refer to the same particles.
+    Each connected group of pixels is one particle. Measures: area; equivalent diameter
+    (diameter of the circle with the same area); maximum Feret diameter (longest distance
+    between two points of the outline, which shows elongated particles). Particles with
+    area <= min_area_um2 are dropped: they are usually noise specks, not particles.
+
+    Returns (label_image, rows, kept, kept_labels): rows has every particle, kept only the
+    ones above the minimum area. Each row keeps its particle's label, so filtering the
+    table and drawing the outlines always refer to the same particles.
     """
     px_per_um = float(px_per_um)
     if px_per_um <= 0:
