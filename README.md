@@ -3,9 +3,9 @@
 Counts and measures particles in SEM images (for example, gold nanoparticles on ITO):
 number of particles, total and relative coverage, area, equivalent diameter and Feret diameter.
 
-- **Use it in the browser:** https://rafleflex.github.io/particle-analyzer/
+- **Use it in the browser:** https://rafadotlab.github.io/particle-analyzer/
   The image is analyzed on your computer (Python running in the browser via [Pyodide](https://pyodide.org)); it is not uploaded anywhere.
-- **Use it in Google Colab:** [open the notebook](https://colab.research.google.com/github/rafleflex/particle-analyzer/blob/main/notebook/particle_analyzer.ipynb)
+- **Use it in Google Colab:** [open the notebook](https://colab.research.google.com/github/rafadotlab/particle-analyzer/blob/main/notebook/particle_analyzer.ipynb)
 
 Both use the same code, [`analysis.py`](analysis.py), so they give the same results.
 
